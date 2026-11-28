@@ -562,10 +562,10 @@ def screen_icons():
                 f'<div class="sm"><svg viewBox="0 0 24 24" class="i">{icons.SERIES[k]}</svg>'
                 f'<svg viewBox="0 0 24 24" class="i l">{icons.SERIES[k]}</svg></div>'
                 f'<figcaption>{label}<span>{sub}</span></figcaption></figure>')
-    row1 = (big('m_lib', 'ספרייה', 'מדף, ועליו ספרים עומדים', 'ס') + big('m_limud', READ, 'ספר פתוח על סטנדר', 'ל')
+    row1 = (big('m_lib', 'ספרייה', 'מדף, ועליו ספרים עומדים ישר', 'ס') + big('m_limud', READ, 'ספר פתוח', 'ל')
             + big('m_iyun', PROBE, 'שלושה ספרים פתוחים זה על זה, על שולחן', 'ע'))
-    row2 = (big('pull', 'חיפוש חיבור או מחבר', 'ספר נשלף מבין ספרי המדף') + big('find', 'איתור', 'יד מצביעה על שורה בספר פתוח')
-            + big('srch', 'חיפוש', 'ספר פתוח, שורות בהירות ומילים מסומנות'))
+    row2 = (big('pull', 'חיפוש חיבור או מחבר', 'ספר סגור ועל כריכתו דמות') + big('find', 'איתור', 'שורות וסימנייה')
+            + big('srch', 'חיפוש', 'זכוכית מגדלת'))
     return f'''<!doctype html><html dir="rtl" lang="he"><head><meta charset="utf-8"><title>סדרת האייקונים</title>
 <link rel="stylesheet" href="style.css"></head><body><div class="board icons-board">
 <div class="ich"><img src="logo.png" alt=""><div><h1>סדרת האייקונים</h1>
