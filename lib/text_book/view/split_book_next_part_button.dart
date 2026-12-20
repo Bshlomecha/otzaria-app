@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:otzaria/core/messages/text_book_messages.dart';
+import 'package:otzaria/core/ui_snack.dart';
 import 'package:otzaria/data/repository/data_repository.dart';
 import 'package:otzaria/models/books.dart';
 import 'package:otzaria/tabs/bloc/tabs_bloc.dart';
@@ -63,7 +65,9 @@ class _SplitBookNextPartButtonState extends State<SplitBookNextPartButton> {
   final ValueNotifier<bool> _atEnd = ValueNotifier(false);
   final ValueNotifier<bool> _atStart = ValueNotifier(true);
   bool _opening = false;
-  double _fullViewport = 0;
+
+  /// תיבת "המשך" שבתחתית; גובהה הוא מה שהטקסט מתקצר כשהיא מוצגת.
+  final GlobalKey _nextLinkKey = GlobalKey();
 
   @override
   void dispose() {
@@ -75,16 +79,13 @@ class _SplitBookNextPartButtonState extends State<SplitBookNextPartButton> {
   bool _onScrollMetrics(ScrollMetrics metrics) {
     if (metrics.axis != Axis.vertical) return false;
     _atStart.value = metrics.extentBefore <= 0.5;
-    if (!_atEnd.value) {
-      if (metrics.extentAfter <= 0.5) {
-        _fullViewport = metrics.viewportDimension;
-        _atEnd.value = true;
-      }
-    } else {
-      // הכפתור מקטין את אזור הטקסט; מותר לגלול עד סוף הטקסט בלי שיעלם.
-      final reserved = _fullViewport - metrics.viewportDimension;
-      _atEnd.value = metrics.extentAfter <= reserved + 0.5;
-    }
+    // התיבה מקטינה את אזור הטקסט בגובהה, ולכן מותר לגלול עד סוף הטקסט בלי
+    // שתיעלם. הגובה נמדד מן התיבה עצמה ולא מהפרש גובה החלון, כדי שהגדלת
+    // החלון בקצה לא תעלים אותה לפריים אחד.
+    final reserved = _atEnd.value
+        ? _nextLinkKey.currentContext?.size?.height ?? 0
+        : 0.0;
+    _atEnd.value = metrics.extentAfter <= reserved + 0.5;
     return false;
   }
 
@@ -110,21 +111,31 @@ class _SplitBookNextPartButtonState extends State<SplitBookNextPartButton> {
       if (book == null || !mounted) return;
       final index = atEnd ? await splitBookPartLastLine(book) : 0;
       if (!mounted) return;
-      context.read<TabsBloc>().add(
-        ReplaceTab(
-          oldTab: widget.tab,
-          newTab: TextBookTab(
-            book: book,
-            index: index,
-            commentators: List.of(state.activeCommentators),
-            openLeftPane: state.showLeftPane,
-            splitedView: state.showSplitView,
-            // צורת הדף נשמרת במעבר — החלק הבא נפתח כמו שהיה הקודם.
-            showPageShapeView: state.showPageShapeView,
-            isPinned: widget.tab.isPinned,
-          ),
-        ),
+      final newTab = TextBookTab(
+        book: book,
+        index: index,
+        // המפרשים עוברים בשמותיהם; ספר היעד מתאים אותם למפרשיו בטעינה
+        // ("רש"י על שמואל א" ← "רש"י על שמואל ב").
+        commentators: List.of(state.activeCommentators),
+        openLeftPane: state.showLeftPane,
+        splitedView: state.showSplitView,
+        // צורת הדף נשמרת במעבר — החלק הבא נפתח כמו שהיה הקודם.
+        showPageShapeView: state.showPageShapeView,
+        isPinned: widget.tab.isPinned,
       );
+      // פריסת הטורים שנבחרה בלשונית זו (מפרשים והסתרת טורים) עוברת עמה.
+      newTab.pageShapeLayout.setOverride(
+        widget.tab.pageShapeLayout.localLayout,
+      );
+      context.read<TabsBloc>().add(
+        ReplaceTab(oldTab: widget.tab, newTab: newTab),
+      );
+    } catch (error) {
+      // כשל בטעינת היעד (גם מסד עסוק) אינו מגיע למטפל השגיאות הכללי.
+      debugPrint('Opening split book part "$title" failed: $error');
+      if (mounted) {
+        UiSnack.showError(TextBookMessages.splitBookPartOpenFailed(title));
+      }
     } finally {
       _opening = false;
     }
@@ -154,7 +165,7 @@ class _SplitBookNextPartButtonState extends State<SplitBookNextPartButton> {
           children: [
             if (previousTitle != null && atStart)
               SplitBookPartLink(
-                key: const ValueKey('split-book-previous-part'),
+                semanticsKey: const ValueKey('split-book-previous-part'),
                 text: 'חזור ל$previousTitle',
                 up: true,
                 onPressed: () => _openPart(state!, previousTitle, atEnd: true),
@@ -162,7 +173,8 @@ class _SplitBookNextPartButtonState extends State<SplitBookNextPartButton> {
             Expanded(child: text),
             if (nextTitle != null && atEnd)
               SplitBookPartLink(
-                key: const ValueKey('split-book-next-part'),
+                key: _nextLinkKey,
+                semanticsKey: const ValueKey('split-book-next-part'),
                 text: 'המשך ל$nextTitle',
                 up: false,
                 onPressed: () => _openPart(state!, nextTitle, atEnd: false),
@@ -179,11 +191,14 @@ class _SplitBookNextPartButtonState extends State<SplitBookNextPartButton> {
 class SplitBookPartLink extends StatelessWidget {
   const SplitBookPartLink({
     super.key,
+    this.semanticsKey,
     required this.text,
     required this.up,
     required this.onPressed,
   });
 
+  /// מפתח התיבה הלחיצה עצמה (למבחנים).
+  final Key? semanticsKey;
   final String text;
   final bool up;
   final VoidCallback onPressed;
@@ -195,38 +210,40 @@ class SplitBookPartLink extends StatelessWidget {
       color: cs.primary,
       letterSpacing: 0.2,
     );
-    final radius = BorderRadius.circular(AppTokens.radius);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppTokens.spaceSM),
       child: Center(
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: onPressed,
-            borderRadius: radius,
-            hoverColor: cs.primaryContainer.withValues(alpha: 0.25),
-            child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppTokens.spaceMD,
-                vertical: AppTokens.spaceXS,
-              ),
-              decoration: BoxDecoration(
-                borderRadius: radius,
-                border: Border.all(color: cs.primaryContainer, width: 1),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(text, style: style),
-                  const SizedBox(width: AppTokens.spaceSM),
-                  Icon(
-                    up
-                        ? FluentIcons.arrow_up_16_regular
-                        : FluentIcons.arrow_down_16_regular,
-                    size: 14,
-                    color: cs.primary.withValues(alpha: 0.7),
-                  ),
-                ],
+        child: Semantics(
+          button: true,
+          child: Material(
+            key: semanticsKey,
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onPressed,
+              borderRadius: AppTokens.borderRadiusAll,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTokens.spaceMD,
+                  vertical: AppTokens.spaceXS,
+                ),
+                decoration: BoxDecoration(
+                  borderRadius: AppTokens.borderRadiusAll,
+                  border: Border.all(color: cs.primaryContainer),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(text, style: style),
+                    const SizedBox(width: AppTokens.spaceSM),
+                    Icon(
+                      up
+                          ? FluentIcons.arrow_up_16_regular
+                          : FluentIcons.arrow_down_16_regular,
+                      size: AppTokens.iconXS,
+                      color: cs.primary,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

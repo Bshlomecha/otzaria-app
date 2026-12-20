@@ -1109,6 +1109,58 @@ void main() {
       await bloc.close();
     });
 
+    test('מפרש שנבחר בחלק הקודם עובר למפרש מאותה משפחה בחלק הזה', () async {
+      final repository = _FakeTextBookRepository();
+      // כמו TextBookTab שקיבל רשימת מפרשים: הבחירה מפורשת.
+      final bloc = TextBookBloc(
+        repository: repository,
+        initialState: TextBookInitial.named(
+          TextBook(title: 'שמואל ב'),
+          0,
+          false,
+          const ['רש"י על שמואל א', 'מצודת דוד על שמואל א'],
+          searchText: '',
+          searchMode: SearchMode.exact,
+          hasExplicitCommentators: true,
+          showPageShapeView: false,
+        ),
+      );
+
+      bloc.add(
+        const LoadContent(
+          fontSize: 20,
+          showSplitView: false,
+          removeNikud: false,
+          loadCommentators: false,
+        ),
+      );
+      await _waitFor(
+        () => bloc.state is TextBookLoaded,
+        description: 'initial load',
+      );
+
+      // לרש"י יש התאמה אחת; ל"מצודת דוד" יש שתיים — והיא נשארת כמות שהיא.
+      bloc.add(
+        const UpdateAvailableCommentators([
+          'רש"י על שמואל ב',
+          'רד"ק על שמואל ב',
+          'מצודת דוד על שמואל ב',
+          'מצודת דוד שמואל ב',
+        ], []),
+      );
+      await _waitFor(
+        () => (bloc.state as TextBookLoaded).commentatorsLoaded,
+        description: 'commentators loaded',
+      );
+
+      expect((bloc.state as TextBookLoaded).activeCommentators, const [
+        'רש"י על שמואל ב',
+        'מצודת דוד על שמואל א',
+      ]);
+
+      await bloc.close();
+    });
+
     test('בצורת הדף גלילה שומרת גם את מפרשי חלונית הצד (issue #906)', () async {
       final repository = _FakeTextBookRepository();
       await PageShapeSettingsManager.saveConfiguration(

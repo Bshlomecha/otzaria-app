@@ -90,4 +90,9 @@ abstract class TextBookMessages {
 
   static String categoryCommentatorsCleared(String category) =>
       'קביעת המפרשים לקטגוריה "$category" הוסרה';
+
+  // ── מעבר בין חלקי ספר מקרא ─────────────────────────────────────────────
+
+  static String splitBookPartOpenFailed(String title) =>
+      'לא ניתן לפתוח את $title כעת';
 }

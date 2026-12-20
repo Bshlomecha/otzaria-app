@@ -127,3 +127,40 @@ String? _matchByCommentatorBase(
 
   return best;
 }
+
+/// בחירת מפרשים שעברה לספר [bookTitle] — למשל במעבר משמואל א לשמואל ב.
+///
+/// כותרת שאינה בין [availableCommentators] מוחלפת במפרש מאותה משפחה על הספר
+/// הזה ("רש"י על שמואל א" ← "רש"י על שמואל ב"), כשיש כזה אחד בדיוק. כשאין
+/// התאמה, או שיש יותר מאחת, הכותרת נשארת כמות שהיא: אין מנחשים מפרש אחר.
+/// כותרת שכבר זמינה אינה משתנה, ואין כפילויות.
+List<String> carryCommentatorsToBook(
+  List<String> selection,
+  List<String> availableCommentators,
+  String bookTitle,
+) {
+  final result = <String>[];
+  for (final title in selection) {
+    var carried = title;
+    if (!availableCommentators.contains(title)) {
+      final family = title.indexOf(_commentedBookSeparator) > 0
+          ? commentatorBaseName(title)
+          : null;
+      if (family != null) {
+        final matches = [
+          for (final commentator in availableCommentators)
+            if (_commentsOnBook(commentator, bookTitle) &&
+                commentatorBaseName(
+                      commentator,
+                      commentedBookTitle: bookTitle,
+                    ) ==
+                    family)
+              commentator,
+        ];
+        if (matches.length == 1) carried = matches.single;
+      }
+    }
+    if (!result.contains(carried)) result.add(carried);
+  }
+  return result;
+}

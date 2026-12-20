@@ -1,3 +1,4 @@
+import 'package:otzaria/book_common/utils/commentator_name_matching.dart';
 import 'package:otzaria/text_book/repository/book_notes_repository.dart';
 import 'package:otzaria/text_book/models/book_notes.dart';
 import 'package:otzaria/text_book/view/page_shape/utils/page_shape_default_commentators.dart';
@@ -3880,14 +3881,28 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
           ? null
           : event.restoredSelection;
       if (restoredSelection != null) _openingSelectionResolved = true;
+      final available = _withoutHiddenCommentators(event.availableCommentators);
+      // בחירה מפורשת שהגיעה מספר אחר (מעבר בין חלקי שמואל, מלכים וכו')
+      // מותאמת למפרשי הספר הזה: "רש"י על שמואל א" ← "רש"י על שמואל ב".
+      final carriedSelection =
+          restoredSelection == null && currentState.hasExplicitCommentators
+          ? carryCommentatorsToBook(
+              currentState.activeCommentators,
+              available,
+              currentState.book.title,
+            )
+          : null;
+      final selectionCarried =
+          carriedSelection != null &&
+          !listEquals(carriedSelection, currentState.activeCommentators);
       final refreshedState = currentState.copyWith(
-        availableCommentators: _withoutHiddenCommentators(
-          event.availableCommentators,
-        ),
+        availableCommentators: available,
         unresolvedCommentators: event.unresolvedCommentators,
         commentatorsLoaded: true,
         activeCommentators: _withoutHiddenCommentators(
-          restoredSelection ?? currentState.activeCommentators,
+          restoredSelection ??
+              carriedSelection ??
+              currentState.activeCommentators,
         ),
         hasExplicitCommentators:
             currentState.hasExplicitCommentators || restoredSelection != null,
@@ -3904,7 +3919,9 @@ class TextBookBloc extends Bloc<TextBookEvent, TextBookState> {
           : _withInlineNotesCommentator(refreshedState);
       emit(updatedState);
 
-      if (updatedState.isPagedView || restoredSelection != null) {
+      if (updatedState.isPagedView ||
+          restoredSelection != null ||
+          selectionCarried) {
         _loadLinksInBackground(
           updatedState.book,
           _targetIndicesForCommentaryRefresh(updatedState),

@@ -15,6 +15,7 @@ import 'package:otzaria/settings/engine/settings_state.dart';
 import 'package:otzaria/tabs/bloc/tabs_bloc.dart';
 import 'package:otzaria/tabs/bloc/tabs_event.dart';
 import 'package:otzaria/tabs/bloc/tabs_state.dart';
+import 'package:otzaria/tabs/models/tab_page_shape_layout.dart';
 import 'package:otzaria/tabs/models/text_tab.dart';
 import 'package:otzaria/text_book/bloc/text_book_bloc.dart';
 import 'package:otzaria/text_book/bloc/text_book_state.dart';
@@ -207,6 +208,56 @@ void main() {
     expect(next.toJson()['showPageShapeView'], isTrue);
   });
 
+  testWidgets('צורת הדף: פריסת הטורים של הלשונית עוברת לחלק הבא', (
+    tester,
+  ) async {
+    final tabs = await pumpPageShape(tester, title: 'שמואל א');
+    final layout = PageShapeTabLayout(
+      commentators: const {'left': 'רש"י', 'right': 'מצודת דוד'},
+      visibility: const {'bottom': false, 'bottomRight': false},
+    );
+    (tabs.state.tabs.single as TextBookTab).pageShapeLayout.setOverride(
+      layout,
+    );
+
+    await tester.tap(nextButton);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final next =
+        tabs.events.whereType<ReplaceTab>().single.newTab as TextBookTab;
+    expect(next.pageShapeLayout.localLayout, layout);
+  });
+
+  testWidgets('כשל בטעינת החלק הבא נבלע ואינו מחליף את הלשונית', (
+    tester,
+  ) async {
+    splitBookPartLoader = (title, current) async => throw StateError('db busy');
+    final tabs = await pumpPageShape(tester, title: 'שמואל א');
+
+    await tester.tap(nextButton);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(tabs.events.whereType<ReplaceTab>(), isEmpty);
+    // אפשר לנסות שוב.
+    splitBookPartLoader = (title, current) async => TextBook(title: title);
+    await tester.tap(nextButton);
+    await tester.pumpAndSettle();
+    expect(tabs.events.whereType<ReplaceTab>(), hasLength(1));
+  });
+
+  testWidgets('התיבה מוכרזת לקורא מסך ככפתור', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpPageShape(tester, title: 'שמואל א');
+
+    expect(
+      tester.getSemantics(nextButton),
+      containsSemantics(label: 'המשך לשמואל ב', isButton: true),
+    );
+    semantics.dispose();
+  });
+
   testWidgets('צורת הדף: ספר שאינו חלק ראשון, או שאינו מקרא — אין כפתור', (
     tester,
   ) async {
@@ -261,6 +312,19 @@ void main() {
     await tester.fling(find.byType(CombinedView), const Offset(0, -600), 2000);
     await tester.pumpAndSettle();
     expect(previousButton, findsNothing);
+  });
+
+  testWidgets('הגדלת החלון בקצה אינה מעלימה את התיבה אף לפריים', (
+    tester,
+  ) async {
+    await pumpCombined(tester, title: 'שמואל א');
+    expect(nextButton, findsOneWidget);
+
+    tester.view.physicalSize = const Size(900, 900);
+    await tester.pump();
+    expect(nextButton, findsOneWidget);
+    await tester.pump();
+    expect(nextButton, findsOneWidget);
   });
 
   testWidgets('מסך העיון בתצוגה מקדימה — אין כפתור', (tester) async {

@@ -127,4 +127,56 @@ void main() {
       expect(findMatchingCommentator('ספורנו', const ['רש"י']), isNull);
     });
   });
+
+  group('carryCommentatorsToBook', () {
+    const available = ['רש"י על שמואל ב', 'רד"ק על שמואל ב'];
+
+    test('a commentator of the previous part goes to the same family', () {
+      expect(
+        carryCommentatorsToBook(
+          const ['רש"י על שמואל א', 'רד"ק על שמואל א'],
+          available,
+          'שמואל ב',
+        ),
+        available,
+      );
+    });
+
+    test('an available title is kept as it is', () {
+      expect(
+        carryCommentatorsToBook(
+          const ['רד"ק על שמואל ב'],
+          available,
+          'שמואל ב',
+        ),
+        const ['רד"ק על שמואל ב'],
+      );
+    });
+
+    test('no match, or more than one, keeps the title as it is', () {
+      expect(
+        carryCommentatorsToBook(
+          const ['מלבי"ם על שמואל א', 'מצודת דוד על שמואל א'],
+          const [
+            'רש"י על שמואל ב',
+            'מצודת דוד על שמואל ב',
+            'מצודת דוד שמואל ב',
+          ],
+          'שמואל ב',
+        ),
+        const ['מלבי"ם על שמואל א', 'מצודת דוד על שמואל א'],
+      );
+    });
+
+    test('two titles that meet on one commentator appear once', () {
+      expect(
+        carryCommentatorsToBook(
+          const ['רש"י על שמואל א', 'רש"י על שמואל ב'],
+          available,
+          'שמואל ב',
+        ),
+        const ['רש"י על שמואל ב'],
+      );
+    });
+  });
 }
